@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Digital Scoring Pencak Silat - Realtime Firebase</title>
+    
+    <!-- FIREBASE SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, set, onValue, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAZC1-ifpmUQN0toriq4L_MvGR7y2crHEA",
+            authDomain: "digital-scoring-dewan.firebaseapp.com",
+            databaseURL: "https://digital-scoring-dewan-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "digital-scoring-dewan",
+            storageBucket: "digital-scoring-dewan.firebasestorage.app",
+            messagingSenderId: "29240205310",
+            appId: "1:29240205310:web:b97889a61d4957a64b6aaf"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        
+        // Expose to window for global access
+        window.db = db; window.dbRef = ref; window.dbSet = set; window.dbOnValue = onValue; window.dbUpdate = update;
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; touch-action: manipulation; background-color: #ffffff; overflow-x: hidden; }
+        .digital { font-family: 'Orbitron', sans-serif; }
+        .bg-siluet {
+            background-image: url('https://www.transparentpng.com/download/pencak-silat/pencak-silat-silhouette-free-10.png');
+            background-repeat: no-repeat; background-position: center; background-size: 50%; opacity: 0.05;
+            position: fixed; inset: 0; z-index: -1;
+        }
+        .btn-active { background-color: #fbbf24 !important; border-color: #d97706 !important; filter: drop-shadow(0 0 10px #fbbf24); color: black !important; opacity: 1 !important; grayscale: 0 !important; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="bg-siluet"></div>
+    <audio id="clickSound" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio>
+
+    <!-- 1. LANDING PAGE -->
+    <div id="page-landing" class="min-h-screen flex flex-col items-center justify-center p-6">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-black tracking-tighter text-slate-900">DIGITAL SCORING</h1>
+            <p class="text-slate-400 font-bold tracking-[0.3em] text-xs uppercase">Pencak Silat Indonesia</p>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-2xl">
+            <button onclick="showPage('page-dewan-input')" class="group p-10 bg-slate-900 text-white rounded-[2rem] shadow-2xl hover:scale-105 transition-all">
+                <i data-lucide="shield-check" class="w-16 h-16 mx-auto mb-4 group-hover:text-blue-400"></i>
+                <span class="block text-2xl font-black tracking-widest">DEWAN</span>
+            </button>
+            <button onclick="showPage('page-juri-select')" class="group p-10 bg-white border-4 border-slate-900 text-slate-900 rounded-[2rem] shadow-2xl hover:scale-105 transition-all">
+                <i data-lucide="users" class="w-16 h-16 mx-auto mb-4 group-hover:text-red-600"></i>
+                <span class="block text-2xl font-black tracking-widest">JURI</span>
+            </button>
+        </div>
+
+        <div id="admin-status" class="mt-16 p-6 bg-slate-50 rounded-3xl border border-slate-200 w-full max-w-md">
+            <h3 class="text-[10px] font-black text-slate-400 uppercase mb-4 tracking-widest">Connection Monitor</h3>
+            <div class="space-y-3">
+                <div class="flex justify-between items-center"><span class="text-xs font-bold">JURI 1</span><span id="stat-j1" class="h-3 w-3 rounded-full bg-red-500"></span></div>
+                <div class="flex justify-between items-center"><span class="text-xs font-bold">JURI 2</span><span id="stat-j2" class="h-3 w-3 rounded-full bg-red-500"></span></div>
+                <div class="flex justify-between items-center"><span class="text-xs font-bold">JURI 3</span><span id="stat-j3" class="h-3 w-3 rounded-full bg-red-500"></span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. DEWAN: INPUT DATA ATLIT -->
+    <div id="page-dewan-input" class="hidden min-h-screen p-6">
+        <div class="max-w-4xl mx-auto bg-white p-10 rounded-[3rem] shadow-2xl border border-slate-100">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-3xl font-black tracking-tighter italic text-slate-900">DATA PERTANDINGAN</h2>
+                <button onclick="showPage('page-landing')" class="p-2 bg-slate-100 rounded-full"><i data-lucide="x"></i></button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                <!-- Merah -->
+                <div class="space-y-4">
+                    <label class="text-xs font-black text-red-600 uppercase tracking-widest italic">Sudut Merah</label>
+                    <input type="text" id="in-merah-nama" placeholder="Nama Atlit" class="w-full p-5 bg-slate-50 border-2 rounded-2xl focus:border-red-500 outline-none font-bold">
+                    <input type="text" id="in-merah-kont" placeholder="Kontingen" class="w-full p-5 bg-slate-50 border-2 rounded-2xl focus:border-red-500 outline-none font-bold">
+                </div>
+                <!-- Biru -->
+                <div class="space-y-4">
+                    <label class="text-xs font-black text-blue-600 uppercase tracking-widest italic">Sudut Biru</label>
+                    <input type="text" id="in-biru-nama" placeholder="Nama Atlit" class="w-full p-5 bg-slate-50 border-2 rounded-2xl focus:border-blue-500 outline-none font-bold">
+                    <input type="text" id="in-biru-kont" placeholder="Kontingen" class="w-full p-5 bg-slate-50 border-2 rounded-2xl focus:border-blue-500 outline-none font-bold">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-6 mt-8">
+                <input type="text" id="in-partai" placeholder="Partai" class="p-5 bg-slate-50 border-2 rounded-2xl outline-none font-bold">
+                <input type="text" id="in-kelas" placeholder="Kelas / Nomor" class="p-5 bg-slate-50 border-2 rounded-2xl outline-none font-bold">
+                <select id="in-gender" class="p-5 bg-slate-900 text-white border-2 rounded-2xl font-bold uppercase text-xs">
+                    <option value="Putra">Putra</option>
+                    <option value="Putri">Putri</option>
+                </select>
+            </div>
+
+            <div class="mt-8">
+                <label class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 block">Durasi Waktu</label>
+                <select id="in-waktu" class="w-full p-5 bg-slate-50 border-2 rounded-2xl font-black text-slate-800">
+                    <option value="60">01.00 MENIT</option>
+                    <option value="120" selected>02.00 MENIT</option>
+                    <option value="180">03.00 MENIT</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 mt-10">
+                <input type="file" id="excelInput" class="hidden" onchange="importExcel(this)">
+                <button onclick="document.getElementById('excelInput').click()" class="py-5 border-2 border-slate-900 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2">
+                    <i data-lucide="file-down"></i> Import Excel
+                </button>
+                <button onclick="startMatch()" class="py-5 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] shadow-xl hover:bg-slate-800 transition-all">MULAI PERTANDINGAN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. DEWAN: PANEL PENILAIAN -->
+    <div id="page-dewan-panel" class="hidden min-h-screen bg-slate-50 p-4">
+        <div class="max-w-[1400px] mx-auto">
+            <!-- Header Timer & Babak -->
+            <div class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 mb-6 flex justify-between items-center">
+                <div class="flex gap-2">
+                    <button onclick="changeRound(1)" id="btn-r1" class="px-8 py-3 rounded-full font-black text-xs transition-all bg-slate-900 text-white">BABAK 1</button>
+                    <button onclick="changeRound(2)" id="btn-r2" class="px-8 py-3 rounded-full font-black text-xs transition-all bg-slate-100 text-slate-400">BABAK 2</button>
+                    <button onclick="changeRound(3)" id="btn-r3" class="px-8 py-3 rounded-full font-black text-xs transition-all bg-slate-100 text-slate-400">BABAK 3</button>
+                </div>
+
+                <div class="flex flex-col items-center">
+                    <div id="timer-display" class="digital text-7xl font-bold text-slate-800 leading-none">02:00</div>
+                    <div class="flex gap-4 mt-4">
+                        <button onclick="toggleTimer()" id="play-btn" class="p-4 bg-blue-600 text-white rounded-full shadow-lg active:scale-90"><i data-lucide="play" class="w-6 h-6"></i></button>
+                        <button onclick="resetTimer()" class="p-4 bg-slate-400 text-white rounded-full shadow-lg active:scale-90"><i data-lucide="rotate-ccw" class="w-6 h-6"></i></button>
+                    </div>
+                </div>
+
+                <div class="text-right">
+                    <div id="meta-partai" class="text-2xl font-black text-slate-900 leading-none">PARTAI 1</div>
+                    <div id="meta-kelas" class="text-xs font-bold text-slate-400 mt-1 uppercase tracking-widest">KELAS A - PUTRA</div>
+                </div>
+            </div>
+
+            <!-- Skor Panel -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- MERAH -->
+                <div class="bg-white rounded-[3rem] shadow-2xl overflow-hidden border-t-[16px] border-red-600">
+                    <div class="p-8 flex justify-between items-center border-b border-slate-50 bg-red-50/30">
+                        <div>
+                            <h2 id="disp-m-nama" class="text-3xl font-black text-red-600 uppercase tracking-tighter">ATLIT MERAH</h2>
+                            <p id="disp-m-kont" class="text-sm font-bold text-red-400 italic">KONTINGEN MERAH</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] block mb-1">TOTAL NILAI</span>
+                            <div id="total-m" class="digital text-8xl font-bold text-red-600 leading-none">0</div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 p-8 text-center bg-slate-50/30">
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 1</span>
+                            <div id="j1-m" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 2</span>
+                            <div id="j2-m" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 3</span>
+                            <div id="j3-m" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tombol Hukuman & Jatuhan Merah -->
+                    <div class="p-8 grid grid-cols-4 gap-4 bg-white">
+                        <button onclick="penalty('merah', 'b1')" id="m-b1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000378.png" class="w-8 h-8 mb-2 rotate-90">
+                            <span class="text-[8px] font-black uppercase">Binaan 1</span>
+                        </button>
+                        <button onclick="penalty('merah', 'b2')" id="m-b2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000378.png" class="w-8 h-8 mb-2 rotate-90">
+                            <span class="text-[8px] font-black uppercase">Binaan 2</span>
+                        </button>
+                        <button onclick="penalty('merah', 't1')" id="m-t1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-orange-600">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000366.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Teguran 1</span>
+                        </button>
+                        <button onclick="penalty('merah', 't2')" id="m-t2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-orange-700">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000366.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Teguran 2</span>
+                        </button>
+                        <button onclick="penalty('merah', 'p1')" id="m-p1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-red-600">
+                            <img src="https://cdn-icons-png.flaticon.com/512/262/262529.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Per1 (-5)</span>
+                        </button>
+                        <button onclick="penalty('merah', 'p2')" id="m-p2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-red-800">
+                            <img src="https://cdn-icons-png.flaticon.com/512/262/262529.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Per2 (-10)</span>
+                        </button>
+                        <button onclick="diskualifikasi('biru')" class="flex flex-col items-center justify-center p-4 bg-slate-900 text-white rounded-3xl">
+                            <i data-lucide="octagon" class="w-8 h-8 mb-2"></i>
+                            <span class="text-[8px] font-black uppercase tracking-tighter">DISK</span>
+                        </button>
+                        <button onclick="addJatuhan('merah')" class="flex flex-col items-center justify-center p-4 bg-yellow-500 text-white rounded-3xl shadow-xl active:scale-95">
+                            <i data-lucide="trending-down" class="w-8 h-8 mb-2"></i>
+                            <span class="text-[8px] font-black uppercase">Jatuhan (+3)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BIRU -->
+                <div class="bg-white rounded-[3rem] shadow-2xl overflow-hidden border-t-[16px] border-blue-600">
+                    <div class="p-8 flex justify-between items-center border-b border-slate-50 bg-blue-50/30">
+                        <div>
+                            <h2 id="disp-b-nama" class="text-3xl font-black text-blue-600 uppercase tracking-tighter">ATLIT BIRU</h2>
+                            <p id="disp-b-kont" class="text-sm font-bold text-blue-400 italic">KONTINGEN BIRU</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] font-black text-slate-300 uppercase tracking-[0.2em] block mb-1">TOTAL NILAI</span>
+                            <div id="total-b" class="digital text-8xl font-bold text-blue-600 leading-none">0</div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 p-8 text-center bg-slate-50/30">
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 1</span>
+                            <div id="j1-b" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 2</span>
+                            <div id="j2-b" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                            <span class="text-[10px] font-black text-slate-300 uppercase block mb-1">JURI 3</span>
+                            <div id="j3-b" class="text-4xl font-black text-slate-800">0</div>
+                        </div>
+                    </div>
+                    
+                    <div class="p-8 grid grid-cols-4 gap-4 bg-white">
+                        <button onclick="penalty('biru', 'b1')" id="b-b1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000378.png" class="w-8 h-8 mb-2 rotate-90">
+                            <span class="text-[8px] font-black uppercase">Binaan 1</span>
+                        </button>
+                        <button onclick="penalty('biru', 'b2')" id="b-b2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000378.png" class="w-8 h-8 mb-2 rotate-90">
+                            <span class="text-[8px] font-black uppercase">Binaan 2</span>
+                        </button>
+                        <button onclick="penalty('biru', 't1')" id="b-t1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-orange-600">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000366.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Teguran 1</span>
+                        </button>
+                        <button onclick="penalty('biru', 't2')" id="b-t2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-orange-700">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1000/1000366.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Teguran 2</span>
+                        </button>
+                        <button onclick="penalty('biru', 'p1')" id="b-p1" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-red-600">
+                            <img src="https://cdn-icons-png.flaticon.com/512/262/262529.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Per1 (-5)</span>
+                        </button>
+                        <button onclick="penalty('biru', 'p2')" id="b-p2" class="flex flex-col items-center justify-center p-4 border-2 border-slate-100 rounded-3xl grayscale opacity-40 transition-all text-red-800">
+                            <img src="https://cdn-icons-png.flaticon.com/512/262/262529.png" class="w-8 h-8 mb-2">
+                            <span class="text-[8px] font-black uppercase">Per2 (-10)</span>
+                        </button>
+                        <button onclick="diskualifikasi('merah')" class="flex flex-col items-center justify-center p-4 bg-slate-900 text-white rounded-3xl">
+                            <i data-lucide="octagon" class="w-8 h-8 mb-2"></i>
+                            <span class="text-[8px] font-black uppercase tracking-tighter">DISK</span>
+                        </button>
+                        <button onclick="addJatuhan('biru')" class="flex flex-col items-center justify-center p-4 bg-yellow-500 text-white rounded-3xl shadow-xl active:scale-95">
+                            <i data-lucide="trending-down" class="w-8 h-8 mb-2"></i>
+                            <span class="text-[8px] font-black uppercase">Jatuhan (+3)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kontrol Bawah Dewan -->
+            <div class="fixed bottom-0 left-0 right-0 p-6 bg-white/80 backdrop-blur-md border-t flex gap-4 shadow-2xl">
+                <button onclick="finishMatch()" class="flex-1 py-5 bg-red-600 text-white rounded-3xl font-black text-xs uppercase tracking-[0.3em] hover:bg-red-700 active:scale-95 transition-all">SELESAI PERTANDINGAN</button>
+                <button onclick="nextMatch()" class="flex-1 py-5 bg-slate-900 text-white rounded-3xl font-black text-xs uppercase tracking-[0.3em] hover:bg-slate-800 active:scale-95 transition-all">PERTANDINGAN BERIKUTNYA</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. JURI: SELECT JURI -->
+    <div id="page-juri-select" class="hidden min-h-screen flex flex-col items-center justify-center p-6 text-center">
+        <h2 class="text-4xl font-black mb-12 italic uppercase tracking-tighter">Identitas Juri</h2>
+        <div class="grid grid-cols-1 gap-6 w-full max-w-sm">
+            <button onclick="selectJuri(1)" class="p-10 bg-slate-900 text-white rounded-[2.5rem] font-black text-3xl shadow-2xl hover:scale-105 active:scale-95 transition-all">JURI 1</button>
+            <button onclick="selectJuri(2)" class="p-10 bg-slate-900 text-white rounded-[2.5rem] font-black text-3xl shadow-2xl hover:scale-105 active:scale-95 transition-all">JURI 2</button>
+            <button onclick="selectJuri(3)" class="p-10 bg-slate-900 text-white rounded-[2.5rem] font-black text-3xl shadow-2xl hover:scale-105 active:scale-95 transition-all">JURI 3</button>
+        </div>
+        <button onclick="showPage('page-landing')" class="mt-12 text-slate-400 font-bold uppercase text-xs tracking-widest">KEMBALI</button>
+    </div>
+
+    <!-- 5. JURI: PANEL PENILAIAN -->
+    <div id="page-juri-panel" class="hidden min-h-screen flex flex-col bg-white overflow-hidden">
+        <div class="bg-slate-900 text-white p-4 flex justify-between items-center text-[10px] font-black uppercase tracking-[0.2em]">
+            <span id="j-label">JURI 1</span>
+            <div class="flex gap-8">
+                <span id="j-disp-round" class="text-slate-400">BABAK 1</span>
+                <span id="j-disp-timer" class="text-yellow-400 digital text-sm">02:00</span>
+            </div>
+            <span id="j-disp-meta" class="truncate max-w-[120px] text-slate-400">PUTRA - KELAS A</span>
+        </div>
+
+        <div class="flex flex-1">
+            <!-- Sisi Merah Juri -->
+            <div class="w-1/2 flex flex-col border-r-4 border-slate-100">
+                <div class="p-6 bg-red-600 text-white text-center">
+                    <h3 id="j-m-nama" class="font-black truncate text-[10px] uppercase tracking-tighter italic">NAMA MERAH</h3>
+                    <div id="j-m-score" class="digital text-6xl">0</div>
+                </div>
+                <div class="flex-1 p-6 flex flex-col gap-6">
+                    <button onclick="juriScore('merah', 1)" class="flex-1 bg-red-50 text-red-600 border-4 border-red-600 rounded-[3rem] font-black text-5xl active:bg-red-600 active:text-white transition-all shadow-lg flex flex-col items-center justify-center">
+                        <span class="text-[10px] uppercase mb-1">PUNCH</span>
+                        <span>+1</span>
+                    </button>
+                    <button onclick="juriScore('merah', 2)" class="flex-1 bg-red-600 text-white rounded-[3rem] font-black text-5xl active:scale-95 transition-all shadow-xl shadow-red-200 flex flex-col items-center justify-center italic">
+                        <span class="text-[10px] uppercase mb-1">KICK</span>
+                        <span>+2</span>
+                    </button>
+                </div>
+            </div>
+            <!-- Sisi Biru Juri -->
+            <div class="w-1/2 flex flex-col">
+                <div class="p-6 bg-blue-600 text-white text-center">
+                    <h3 id="j-b-nama" class="font-black truncate text-[10px] uppercase tracking-tighter italic">NAMA BIRU</h3>
+                    <div id="j-b-score" class="digital text-6xl">0</div>
+                </div>
+                <div class="flex-1 p-6 flex flex-col gap-6">
+                    <button onclick="juriScore('biru', 1)" class="flex-1 bg-blue-50 text-blue-600 border-4 border-blue-600 rounded-[3rem] font-black text-5xl active:bg-blue-600 active:text-white transition-all shadow-lg flex flex-col items-center justify-center">
+                        <span class="text-[10px] uppercase mb-1">PUNCH</span>
+                        <span>+1</span>
+                    </button>
+                    <button onclick="juriScore('biru', 2)" class="flex-1 bg-blue-600 text-white rounded-[3rem] font-black text-5xl active:scale-95 transition-all shadow-xl shadow-blue-200 flex flex-col items-center justify-center italic">
+                        <span class="text-[10px] uppercase mb-1">KICK</span>
+                        <span>+2</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <button onclick="exitJuri()" class="p-5 bg-slate-50 text-slate-300 font-black text-[10px] uppercase tracking-[0.5em] border-t">Keluaran & Reset</button>
+    </div>
+
+    <!-- UTILITY: ROTATION TOGGLE -->
+    <button onclick="toggleLandscape()" class="fixed bottom-28 right-6 p-5 bg-white shadow-2xl rounded-full border border-slate-100 z-[70] active:scale-75 transition-all">
+        <i data-lucide="rotate-cw" class="w-6 h-6 text-slate-800"></i>
+    </button>
+
+    <script>
+        // ----------------- DATA STATE -----------------
+        let state = {
+            timer: 120,
+            isRunning: false,
+            round: 1,
+            info: { partai: '1', kelas: '-', gender: 'Putra' },
+            merah: { nama: 'ATLIT MERAH', kontingen: '-', j1: 0, j2: 0, j3: 0, jatuhan: 0, penalties: { b1: 0, b2: 0, t1: 0, t2: 0, p1: 0, p2: 0 } },
+            biru: { nama: 'ATLIT BIRU', kontingen: '-', j1: 0, j2: 0, j3: 0, jatuhan: 0, penalties: { b1: 0, b2: 0, t1: 0, t2: 0, p1: 0, p2: 0 } },
+            connections: { j1: false, j2: false, j3: false }
+        };
+
+        let myJuriNo = null;
+        let timerInterval;
+        let excelData = [];
+        let matchIdx = 0;
+        const snd = document.getElementById('clickSound');
+
+        // ----------------- FIREBASE SYNC -----------------
+        function firebaseUpdate() {
+            if (!window.db) return;
+            const updates = {};
+            updates['/matchState'] = state;
+            window.dbUpdate(window.dbRef(window.db), updates);
+        }
+
+        // Realtime Listener
+        setTimeout(() => {
+            window.dbOnValue(window.dbRef(window.db, 'matchState'), (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    state = data;
+                    updateUI();
+                }
+            });
+
+            // Monitor Connection Status
+            [1,2,3].forEach(n => {
+                window.dbOnValue(window.dbRef(window.db, `matchState/connections/j${n}`), (snap) => {
+                    const el = document.getElementById(`stat-j${n}`);
+                    if (el) el.className = snap.val() ? "h-3 w-3 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]" : "h-3 w-3 rounded-full bg-red-500";
+                });
+            });
+        }, 2500);
+
+        // ----------------- NAVIGATION -----------------
+        function showPage(id) {
+            document.querySelectorAll('body > div[id^="page-"]').forEach(p => p.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            lucide.createIcons();
+            playClick();
+        }
+
+        function playClick() {
+            snd.currentTime = 0;
+            snd.play().catch(()=>{});
+        }
+
+        // ----------------- DEWAN LOGIC -----------------
+        function startMatch() {
+            state.merah.nama = document.getElementById('in-merah-nama').value || 'MERAH';
+            state.merah.kontingen = document.getElementById('in-merah-kont').value || '-';
+            state.biru.nama = document.getElementById('in-biru-nama').value || 'BIRU';
+            state.biru.kontingen = document.getElementById('in-biru-kont').value || '-';
+            state.info.partai = document.getElementById('in-partai').value || '1';
+            state.info.kelas = document.getElementById('in-kelas').value || '-';
+            state.info.gender = document.getElementById('in-gender').value;
+            state.timer = parseInt(document.getElementById('in-waktu').value);
+            state.isRunning = false;
+            
+            firebaseUpdate();
+            showPage('page-dewan-panel');
+        }
+
+        function toggleTimer() {
+            state.isRunning = !state.isRunning;
+            if (state.isRunning) {
+                timerInterval = setInterval(() => {
+                    if (state.timer > 0) {
+                        state.timer--;
+                        // Update specific path for efficiency
+                        window.dbUpdate(window.dbRef(window.db), {'/matchState/timer': state.timer});
+                    } else {
+                        state.isRunning = false;
+                        clearInterval(timerInterval);
+                        window.dbUpdate(window.dbRef(window.db), {'/matchState/isRunning': false});
+                    }
+                }, 1000);
+            } else {
+                clearInterval(timerInterval);
+            }
+            window.dbUpdate(window.dbRef(window.db), {'/matchState/isRunning': state.isRunning});
+            playClick();
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            state.isRunning = false;
+            state.timer = parseInt(document.getElementById('in-waktu').value);
+            firebaseUpdate();
+            playClick();
+        }
+
+        function changeRound(r) {
+            state.round = r;
+            // Visual reset for Binaan and Teguran on round change per prompt
+            state.merah.penalties.b1 = 0; state.merah.penalties.b2 = 0;
+            state.merah.penalties.t1 = 0; state.merah.penalties.t2 = 0;
+            state.biru.penalties.b1 = 0; state.biru.penalties.b2 = 0;
+            state.biru.penalties.t1 = 0; state.biru.penalties.t2 = 0;
+            firebaseUpdate();
+            playClick();
+        }
+
+        function penalty(sudut, type) {
+            const current = state[sudut].penalties[type];
+            state[sudut].penalties[type] = current === 1 ? 0 : 1;
+            firebaseUpdate();
+            playClick();
+        }
+
+        function addJatuhan(sudut) {
+            state[sudut].jatuhan += 3;
+            firebaseUpdate();
+            playClick();
+        }
+
+        function diskualifikasi(victimSudut) {
+            const winner = victimSudut === 'merah' ? state.biru.nama : state.merah.nama;
+            Swal.fire({
+                title: 'DISKUALIFIKASI!',
+                text: `PEMENANG: ${winner}`,
+                icon: 'warning',
+                confirmButtonColor: '#000',
+                background: '#fff'
+            });
+            playClick();
+        }
+
+        function finishMatch() {
+            const m = calculateTotal('merah');
+            const b = calculateTotal('biru');
+            let winnerTxt = "DRAW / SEIMBANG";
+            if(m > b) winnerTxt = `PEMENANG: ${state.merah.nama} (MERAH)`;
+            else if(b > m) winnerTxt = `PEMENANG: ${state.biru.nama} (BIRU)`;
+
+            Swal.fire({
+                title: 'PERTANDINGAN BERAKHIR',
+                html: `<div class="text-3xl font-black text-slate-800">${m} - ${b}</div><div class="mt-4 font-bold uppercase text-red-600">${winnerTxt}</div>`,
+                icon: 'success',
+                confirmButtonColor: '#000'
+            });
+            clearInterval(timerInterval);
+            state.isRunning = false;
+            firebaseUpdate();
+            playClick();
+        }
+
+        // ----------------- JURI LOGIC -----------------
+        function selectJuri(n) {
+            myJuriNo = n;
+            document.getElementById('j-label').innerText = `JURI ${n}`;
+            window.dbUpdate(window.dbRef(window.db), {[`/matchState/connections/j${n}`]: true});
+            showPage('page-juri-panel');
+        }
+
+        function juriScore(sudut, point) {
+            if (!state.isRunning) {
+                return Swal.fire({toast:true, position:'top', title:'Waktu Berhenti!', icon:'error', showConfirmButton:false, timer:1000});
+            }
+            const key = `j${myJuriNo}`;
+            const currentVal = state[sudut][key];
+            window.dbUpdate(window.dbRef(window.db), {[`/matchState/${sudut}/${key}`]: currentVal + point});
+            playClick();
+        }
+
+        function exitJuri() {
+            window.dbUpdate(window.dbRef(window.db), {[`/matchState/connections/j${myJuriNo}`]: false});
+            showPage('page-landing');
+        }
+
+        // ----------------- UI UPDATER -----------------
+        function calculateTotal(sudut) {
+            const s = state[sudut];
+            const p = s.penalties;
+            // Point Mapping: Teguran 1 (-1), T2 (-2), Peringatan 1 (-5), P2 (-10)
+            let penaltyPoints = (p.t1 * 1) + (p.t2 * 2) + (p.p1 * 5) + (p.p2 * 10);
+            return (s.j1 + s.j2 + s.j3 + s.jatuhan) - penaltyPoints;
+        }
+
+        function updateUI() {
+            if (!state.merah) return;
+
+            // Dewan Display
+            document.getElementById('total-m').innerText = calculateTotal('merah');
+            document.getElementById('total-b').innerText = calculateTotal('biru');
+            
+            document.getElementById('j1-m').innerText = state.merah.j1;
+            document.getElementById('j2-m').innerText = state.merah.j2;
+            document.getElementById('j3-m').innerText = state.merah.j3;
+            document.getElementById('j1-b').innerText = state.biru.j1;
+            document.getElementById('j2-b').innerText = state.biru.j2;
+            document.getElementById('j3-b').innerText = state.biru.j3;
+
+            document.getElementById('disp-m-nama').innerText = state.merah.nama;
+            document.getElementById('disp-m-kont').innerText = state.merah.kontingen;
+            document.getElementById('disp-b-nama').innerText = state.biru.nama;
+            document.getElementById('disp-b-kont').innerText = state.biru.kontingen;
+
+            document.getElementById('timer-display').innerText = formatTime(state.timer);
+            document.getElementById('meta-partai').innerText = `PARTAI ${state.info.partai}`;
+            document.getElementById('meta-kelas').innerText = `KELAS ${state.info.kelas} - ${state.info.gender}`;
+
+            // Round Buttons Dewan
+            [1,2,3].forEach(num => {
+                const b = document.getElementById(`btn-r${num}`);
+                if (state.round === num) b.className = "px-8 py-3 rounded-full font-black text-xs transition-all bg-slate-900 text-white shadow-xl scale-110";
+                else b.className = "px-8 py-3 rounded-full font-black text-xs transition-all bg-slate-100 text-slate-400";
+            });
+
+            // Penalties Dewan (Visual Toggle)
+            ['merah','biru'].forEach(s => {
+                for (let pKey in state[s].penalties) {
+                    const btn = document.getElementById(`${s.charAt(0)}-${pKey}`);
+                    if (btn) {
+                        if (state[s].penalties[pKey] === 1) btn.classList.add('btn-active');
+                        else btn.classList.remove('btn-active');
+                    }
+                }
+            });
+
+            // Juri Display Sync
+            if (myJuriNo) {
+                const kj = `j${myJuriNo}`;
+                document.getElementById('j-m-score').innerText = state.merah[kj];
+                document.getElementById('j-b-score').innerText = state.biru[kj];
+                document.getElementById('j-disp-timer').innerText = formatTime(state.timer);
+                document.getElementById('j-disp-round').innerText = `BABAK ${state.round}`;
+                document.getElementById('j-m-nama').innerText = state.merah.nama;
+                document.getElementById('j-b-nama').innerText = state.biru.nama;
+                document.getElementById('j-disp-meta').innerText = `${state.info.gender} - KELAS ${state.info.kelas}`;
+            }
+
+            document.getElementById('play-btn').innerHTML = state.isRunning ? '<i data-lucide="pause"></i>' : '<i data-lucide="play"></i>';
+            lucide.createIcons();
+        }
+
+        function formatTime(s) {
+            const m = Math.floor(s / 60);
+            const sec = s % 60;
+            return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
+        }
+
+        // ----------------- DATA HANDLING -----------------
+        function importExcel(input) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const data = new Uint8Array(e.target.result);
+                const wb = XLSX.read(data, {type: 'array'});
+                excelData = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+                if (excelData.length > 0) populateFields(0);
+                Swal.fire('Sukses', 'Data Atlit berhasil diimport!', 'success');
+            };
+            reader.readAsArrayBuffer(input.files[0]);
+        }
+
+        function populateFields(idx) {
+            const d = excelData[idx];
+            document.getElementById('in-merah-nama').value = d.Nama_Merah || '';
+            document.getElementById('in-biru-nama').value = d.Nama_Biru || '';
+            document.getElementById('in-merah-kont').value = d.Kontingen_Merah || '';
+            document.getElementById('in-biru-kont').value = d.Kontingen_Biru || '';
+            document.getElementById('in-partai').value = d.Partai || '';
+            document.getElementById('in-kelas').value = d.Kelas || '';
+            document.getElementById('in-gender').value = d.Gender || 'Putra';
+        }
+
+        function nextMatch() {
+            matchIdx++;
+            if (excelData[matchIdx]) {
+                populateFields(matchIdx);
+                // Reset Skor & State ke Firebase
+                state.merah.j1 = 0; state.merah.j2 = 0; state.merah.j3 = 0; state.merah.jatuhan = 0;
+                state.biru.j1 = 0; state.biru.j2 = 0; state.biru.j3 = 0; state.biru.jatuhan = 0;
+                state.merah.penalties = { b1: 0, b2: 0, t1: 0, t2: 0, p1: 0, p2: 0 };
+                state.biru.penalties = { b1: 0, b2: 0, t1: 0, t2: 0, p1: 0, p2: 0 };
+                state.round = 1; state.isRunning = false;
+                firebaseUpdate();
+                showPage('page-dewan-input');
+            } else {
+                Swal.fire('Info', 'Tidak ada pertandingan berikutnya di daftar Excel.', 'info');
+            }
+        }
+
+        // ----------------- UTILS -----------------
+        function toggleLandscape() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(()=>{});
+            }
+            if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {
+                    alert("Silahkan aktifkan rotasi layar otomatis pada HP Anda.");
+                });
+            }
+        }
+
+        window.onload = () => { lucide.createIcons(); };
+    </script>
+</body>
+</html>
